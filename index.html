@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Emergency Details JPEG & QR Generator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #eef2f7;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .form-box {
+      background: #ffffff;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 480px;
+      margin-bottom: 24px;
+    }
+    h2 {
+      margin-top: 0;
+      text-align: center;
+      color: #1e293b;
+    }
+    label {
+      display: block;
+      font-weight: bold;
+      margin-top: 12px;
+      color: #334155;
+      font-size: 14px;
+    }
+    input, textarea {
+      width: 100%;
+      padding: 10px;
+      margin-top: 5px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-sizing: border-box;
+      font-size: 14px;
+    }
+    .row-group {
+      display: flex;
+      gap: 10px;
+    }
+    .row-group > div {
+      flex: 1;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 18px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    .result-box {
+      display: none;
+      background: #ffffff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+      max-width: 820px;
+      width: 100%;
+      text-align: center;
+    }
+    #jpegPreview {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      margin-top: 10px;
+    }
+    .download-btn {
+      background: #16a34a;
+      max-width: 280px;
+    }
+    .download-btn:hover {
+      background: #15803d;
+    }
+    /* Hidden temp QR holder */
+    #tempQr {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="form-box">
+    <h2>Emergency Details & QR Maker</h2>
+
+    <label for="name">Full Name *</label>
+    <input type="text" id="name" placeholder="Ex: Karthik">
+
+    <div class="row-group">
+      <div>
+        <label for="phone">Phone Number *</label>
+        <input type="tel" id="phone" placeholder="Ex: +91 9876543210">
+      </div>
+      <div>
+        <label for="blood">Blood Group</label>
+        <input type="text" id="blood" placeholder="Ex: O+">
+      </div>
+    </div>
+
+    <div class="row-group">
+      <div>
+        <label for="emergencyName">Emergency Contact Name</label>
+        <input type="text" id="emergencyName" placeholder="Ex: Ramesh">
+      </div>
+      <div>
+        <label for="emergencyRelation">Relation</label>
+        <input type="text" id="emergencyRelation" placeholder="Ex: Father / Friend">
+      </div>
+    </div>
+
+    <label for="emergency">Emergency Contact Number</label>
+    <input type="tel" id="emergency" placeholder="Ex: +91 9123456789">
+
+    <label for="allergies">Allergies</label>
+    <input type="text" id="allergies" placeholder="Ex: Dust, Peanuts, Penicillin (or None)">
+
+    <label for="medicalCondition">Medical Condition</label>
+    <input type="text" id="medicalCondition" placeholder="Ex: Asthma, Diabetes, BP (or None)">
+
+    <label for="tablets">Tablets / Medications Used</label>
+    <input type="text" id="tablets" placeholder="Ex: Paracetamol, Inhaler (or None)">
+
+    <label for="address">Address / Extra Details</label>
+    <textarea id="address" rows="2" placeholder="Enter address or extra notes..."></textarea>
+
+    <button onclick="createDetailsJPEG()">Generate JPEG & QR</button>
+  </div>
+
+  <div class="result-box" id="resultBox">
+    <h3>Generated Emergency JPEG Card</h3>
+    <img id="jpegPreview" alt="Details JPEG">
+    <br>
+    <button class="download-btn" onclick="saveJPEG()">Download .JPEG Image</button>
+  </div>
+
+  <!-- Canvas & Temp QR -->
+  <canvas id="cardCanvas" width="950" height="680" style="display:none;"></canvas>
+  <div id="tempQr"></div>
+
+  <script>
+    let finalJpegUrl = "";
+
+    function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+      const words = text.split(" ");
+      let line = "";
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + " ";
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > maxWidth && n > 0) {
+          ctx.fillText(line, x, y);
+          line = words[n] + " ";
+          y += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      ctx.fillText(line, x, y);
+      return y + lineHeight;
+    }
+
+    function createDetailsJPEG() {
+      const name = document.getElementById("name").value.trim();
+      const phone = document.getElementById("phone").value.trim();
+      const blood = document.getElementById("blood").value.trim() || "Not specified";
+      
+      const emergencyName = document.getElementById("emergencyName").value.trim();
+      const emergencyRelation = document.getElementById("emergencyRelation").value.trim();
+      const emergencyPhone = document.getElementById("emergency").value.trim();
+      
+      const allergies = document.getElementById("allergies").value.trim() || "None";
+      const medicalCondition = document.getElementById("medicalCondition").value.trim() || "None";
+      const tablets = document.getElementById("tablets").value.trim() || "None";
+      const address = document.getElementById("address").value.trim() || "Not specified";
+
+      if (!name || !phone) {
+        alert("Please enter Name and Phone Number!");
+        return;
+      }
+
+      // Format Emergency Contact Display
+      let emergencyDisplay = "Not specified";
+      if (emergencyName || emergencyPhone) {
+        const namePart = emergencyName ? emergencyName : "";
+        const relPart = emergencyRelation ? ` (${emergencyRelation})` : "";
+        const phonePart = emergencyPhone ? ` - ${emergencyPhone}` : "";
+        emergencyDisplay = `${namePart}${relPart}${phonePart}`.trim();
+        if (emergencyDisplay.startsWith("- ")) {
+          emergencyDisplay = emergencyDisplay.substring(2);
+        }
+      }
+
+      // QR Code Text
+      const qrText = 
+`Name: ${name}
+Phone: ${phone}
+Blood: ${blood}
+Emergency: ${emergencyDisplay}
+Allergies: ${allergies}
+Medical Condition: ${medicalCondition}
+Tablets: ${tablets}
+Address: ${address}`;
+
+      // 1. Generate QR into hidden div
+      const tempQr = document.getElementById("tempQr");
+      tempQr.innerHTML = "";
+      new QRCode(tempQr, {
+        text: qrText,
+        width: 240,
+        height: 240,
+        correctLevel: QRCode.CorrectLevel.M
+      });
+
+      // Wait briefly for QR canvas/img to render
+      setTimeout(() => {
+        const qrCanvas = tempQr.querySelector("canvas");
+        const qrImg = tempQr.querySelector("img");
+
+        const canvas = document.getElementById("cardCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // Background
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Top Header Banner
+        ctx.fillStyle = "#dc2626"; // Emergency Red Header
+        ctx.fillRect(0, 0, canvas.width, 80);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 28px Arial";
+        ctx.fillText("EMERGENCY & MEDICAL DETAILS CARD", 36, 50);
+
+        // Border
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+        // Details Text (Left Side)
+        ctx.fillStyle = "#0f172a";
+        let y = 130;
+        const labelX = 36;
+        const valueX = 270;
+        const maxWidth = 370;
+        const lineHeight = 28;
+        const rowGap = 14;
+
+        function drawRow(label, value, isHighlight = false) {
+          ctx.fillStyle = "#334155";
+          ctx.font = "bold 21px Arial";
+          ctx.fillText(label, labelX, y);
+
+          ctx.fillStyle = isHighlight ? "#b91c1c" : "#0f172a";
+          ctx.font = isHighlight ? "bold 21px Arial" : "21px Arial";
+          y = wrapText(ctx, value, valueX, y, maxWidth, lineHeight);
+          y += rowGap;
+        }
+
+        drawRow("Full Name:", name);
+        drawRow("Phone Number:", phone);
+        drawRow("Blood Group:", blood, true);
+        drawRow("Emergency Contact:", emergencyDisplay);
+        drawRow("Allergies:", allergies, allergies.toLowerCase() !== "none");
+        drawRow("Medical Condition:", medicalCondition, medicalCondition.toLowerCase() !== "none");
+        drawRow("Tablets / Meds:", tablets);
+        drawRow("Address / Info:", address);
+
+        // QR Code (Right Side)
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(670, 130, 240, 240);
+
+        if (qrCanvas) {
+          ctx.drawImage(qrCanvas, 670, 130, 240, 240);
+        } else if (qrImg && qrImg.src) {
+          ctx.drawImage(qrImg, 670, 130, 240, 240);
+        }
+
+        ctx.fillStyle = "#475569";
+        ctx.font = "16px Arial";
+        ctx.fillText("Scan for full details", 722, 398);
+
+        // Convert to JPEG (quality 0.92)
+        finalJpegUrl = canvas.toDataURL("image/jpeg", 0.92);
+        document.getElementById("jpegPreview").src = finalJpegUrl;
+        document.getElementById("resultBox").style.display = "block";
+      }, 150);
+    }
+
+    function saveJPEG() {
+      if (!finalJpegUrl) return;
+      const link = document.createElement("a");
+      link.href = finalJpegUrl;
+      link.download = "emergency-details-card.jpg";
+      link.click();
+    }
+  </script>
+
+</body>
+</html>
